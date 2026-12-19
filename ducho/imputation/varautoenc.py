@@ -272,6 +272,7 @@ class VarautoencImputator(ImputatorFather):
             # Train models
             model_impute_textual = self._train_varautoencoder_textual(visual_normalized, textual_normalized)
             model_impute_visual = self._train_varautoencoder_visual(textual_normalized, visual_normalized)
-            # Impute
-            self._impute_textual_modality(missing_textual, missing_visual, visual_folder, model_impute_textual, visual_min, visual_max, textual_min, textual_max, textual_global_mean, output_textual)
-            self._impute_visual_modality(missing_visual, missing_textual, textual_folder, model_impute_visual, textual_min, textual_max, visual_min, visual_max, visual_global_mean, output_visual)
+            # Impute (the missing items are read as sets: they are visited in a fixed order because the model
+            # samples from the latent space also at inference time, so each item must always get the same noise)
+            self._impute_textual_modality(sorted(missing_textual, key=str), missing_visual, visual_folder, model_impute_textual, visual_min, visual_max, textual_min, textual_max, textual_global_mean, output_textual)
+            self._impute_visual_modality(sorted(missing_visual, key=str), missing_textual, textual_folder, model_impute_visual, textual_min, textual_max, visual_min, visual_max, visual_global_mean, output_visual)

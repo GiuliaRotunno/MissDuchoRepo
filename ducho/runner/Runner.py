@@ -621,6 +621,8 @@ class MultimodalFeatureImputator:
             None
         """
         self._config = Config(config_file_path, argv)
+        # The summary file is created by the first imputation of a run and extended by the following ones
+        self._summary_started = False
 
     def execute_imputations(self):
         """
@@ -673,8 +675,14 @@ class MultimodalFeatureImputator:
         Create an IMPUTATION_SUMMARY.txt file with details of the requested imputations
         """       
         dataset_path = self._config._data_dict['dataset_path']
-        with open(f"{dataset_path}/IMPUTATION_SUMMARY.txt", 'w', encoding='utf-8') as f:   
-              f.write("IMPUTATION DETAILS\n")   
+        # One section for each mode and modality of the configuration file: the first one creates the file, the others are appended
+        first_section = not self._summary_started
+        self._summary_started = True
+        with open(f"{dataset_path}/IMPUTATION_SUMMARY.txt", 'w' if first_section else 'a', encoding='utf-8') as f:
+              if first_section:
+                  f.write("IMPUTATION DETAILS\n")
+              else:
+                  f.write("\n" + "=" * 80 + "\n")
               # If imputation has been performed, indicate for which items, for which modality, and the imputation method used
               f.write("\n")
               f.write(f"Imputation mode: {mode}\n")

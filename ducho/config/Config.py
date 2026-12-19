@@ -78,6 +78,10 @@ class Config:
             for kv in argv:
                 self.__update_dict(kv.split("=")[0], kv.split("=")[1])
 
+        # 'gpu_list' is accepted as an alias of 'gpu list'
+        if 'gpu_list' in self._data_dict:
+            self._data_dict['gpu list'] = self._data_dict.pop('gpu_list')
+
         self._data_dict = self.__clean_dict(self._data_dict)
 
         logger.info(f'Loaded configuration:\n\n{parse_and_print(self._data_dict)}\n')

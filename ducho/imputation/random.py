@@ -2,7 +2,7 @@ import numpy as np
 import os
 from ducho.internal.father_classes.ImputatorFather import ImputatorFather
 
-# RANDOM: apply random imputation for missing items by generating random embeddings with values sampled from a uniform distribution.
+# RANDOM: apply random imputation for missing items by generating random embeddings with values sampled from a standard normal distribution.
 
 # Child class of ImputatorFather
 class RandomImputator(ImputatorFather):

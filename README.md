@@ -20,7 +20,7 @@ MissDucho extends [Ducho](https://github.com/sisinflab/Ducho), our framework for
   - [Method parameters](#method-parameters)
   - [Input files](#input-files)
   - [Outputs](#outputs)
-  - [Run a custom pipeline](#run-a-custom-pipeline)
+  - [Run the pipeline](#run-the-pipeline)
   - [Hyperparameter search](#hyperparameter-search)
 - [Reproducing the benchmark of the paper](#reproducing-the-benchmark-of-the-paper)
 - [Data](#data)
@@ -48,7 +48,7 @@ As shown in the figure above, the configuration file triggers the Runner (1), wh
 | Family | `method_name` | Mode | In a nutshell |
 |---|---|---|---|
 | Traditional | `zeros` | unimodal | All-zeros vector. |
-| | `random` | unimodal | Vector of random values. |
+| | `random` | unimodal | Vector of values sampled from a standard normal distribution. |
 | | `mean` | unimodal | Average of the available embeddings of the same modality. |
 | Graph-based | `neighmean` | unimodal | Average of the embeddings of the one-hop neighbors of the item. |
 | | `featprop` | unimodal | Multi-hop propagation of the available features over the normalized item-item graph. |
@@ -93,7 +93,7 @@ MissDuchoRepo
 │   └── demo_elliot/              # real-world scenario: imputation of actually missing modalities
 ├── grid_search.py                # hyperparameter search for the graph-based methods
 ├── grid_search_crossmodal.py     # hyperparameter search for graphautoenc and vargraphautoenc
-├── run.py                        # entry point inherited from Ducho (extraction only)
+├── run.py                        # entry point: runs the extraction and/or the imputation
 ├── Graph-Missing-Modalities/     # third-party code: recommendation with Elliot
 ├── MMRec/                        # third-party code: recommendation with MMRec, plus our results
 └── docs/                         # Sphinx documentation inherited from Ducho
@@ -109,14 +109,7 @@ cd MissDuchoRepo
 pip install -r requirements.txt
 ```
 
-`requirements.txt` comes from Ducho: it pins `torch==2.1.2` (CUDA 11.8 wheels) and `tensorflow==2.14.0`, which require Python 3.9 to 3.11. The Imputator module needs a few more packages that are not listed there yet:
-
-```sh
-pip install prettytable torch_geometric
-pip install torch_scatter torch_sparse -f https://data.pyg.org/whl/torch-2.1.0+cu118.html
-```
-
-Replace `cu118` with `cpu` or with your CUDA version if needed (see the [PyG installation guide](https://pytorch-geometric.readthedocs.io/en/latest/install/installation.html)).
+`requirements.txt` pins `torch==2.1.2` and `tensorflow==2.14.0`, which require Python 3.9 to 3.11, and installs PyTorch and the PyG extensions used by the Imputator module (`torch_scatter`, `torch_sparse`) from the wheel indexes for CUDA 11.8. For another CUDA version or for the CPU-only build, change `cu118` in the two index lines at the top of the file (see the [PyG installation guide](https://pytorch-geometric.readthedocs.io/en/latest/install/installation.html)).
 
 Some remarks:
 
@@ -141,7 +134,7 @@ MissDucho extends the configuration file of Ducho with an `imputation` key, to b
 
 ```yaml
 dataset_path: <path_to_the_dataset_folder>
-gpu list: <gpu_ids>     # -1 for CPU
+gpu_list: <gpu_ids>     # -1 for CPU
 
 # optional extraction phase, as in Ducho
 visual: ...
@@ -165,7 +158,7 @@ Keep in mind that:
 
 - all paths are relative to `dataset_path`;
 - `input_path` must point to the folder that directly contains the `.npy` files, i.e., the one created by Ducho for a given backend, model, and layer (e.g., `extracted/visual_embeddings/torch/ResNet50/avgpool`);
-- the key for the GPUs is `gpu list`, with a space, as in Ducho;
+- the GPUs can be set with either `gpu_list` or `gpu list` (the spelling used by Ducho);
 - the extraction settings are documented in this [guide](config/README.md) and in the [documentation of Ducho](https://ducho.readthedocs.io/en/latest/).
 
 The same file supports both scenarios, depending on how the missing items are specified for each method.
@@ -176,7 +169,7 @@ The dataset is actually incomplete, and the missing embeddings must be imputed b
 
 ```yaml
 dataset_path: ./local/data/my_dataset
-gpu list: 0
+gpu_list: 0
 
 visual:
   items:
@@ -220,7 +213,7 @@ The dataset is complete, and missingness is simulated to evaluate the imputation
 
 ```yaml
 dataset_path: ./local/data/my_dataset
-gpu list: 0
+gpu_list: 0
 
 imputation:
   unimodal:
@@ -289,12 +282,20 @@ For each method, MissDucho saves the embeddings of the imputed items, one `<item
 ```
 
 - The output folders contain the imputed embeddings only. Together with the extracted embeddings of the other items, they form the complete set of item features to feed to the recommender.
-- `IMPUTATION_SUMMARY.txt` lists, for each method, the items that have been imputed. In the controlled scenario, it also reports the reconstruction errors, measured as the mean squared error (MSE) and the cosine similarity between imputed and original embeddings, with a summary table that compares all the methods at each missingness level.
+- `IMPUTATION_SUMMARY.txt` has one section for each mode and modality of the configuration file and lists, for each method, the items that have been imputed. In the controlled scenario, it also reports the reconstruction errors, measured as the mean squared error (MSE) and the cosine similarity between imputed and original embeddings, with a summary table that compares all the methods at each missingness level.
 - The log of each run is saved in `./local/logs/`.
 
-### Run a custom pipeline
+### Run the pipeline
 
-The imputation is launched through the `MultimodalFeatureImputator` class, as done in the demos. A minimal script for your own configuration file looks like this:
+Once the configuration file is ready, run:
+
+```sh
+python run.py --config=<path_to_config_file> [--additional_argument=value ...]
+```
+
+The Runner launches the extraction phase and/or the imputation phase, depending on the settings found in the configuration file. As in Ducho, the additional arguments override entries of the configuration file and come in the form `key1.key2.key3` (e.g., `--imputation.unimodal.visual.output_path=<path>`).
+
+The same pipeline can be launched from Python, as done in the demos:
 
 ```python
 from ducho.runner.Runner import MultimodalFeatureExtractor, MultimodalFeatureImputator
@@ -303,20 +304,8 @@ config = './path/to/config.yml'
 
 # extraction phase (skipped if the configuration file has no extraction settings)
 MultimodalFeatureExtractor(config_file_path=config).execute_extractions()
-# imputation phase
+# imputation phase (skipped if the configuration file has no imputation settings)
 MultimodalFeatureImputator(config_file_path=config).execute_imputations()
-```
-
-Save it (e.g., as `my_pipeline.py`) and run it from the root of the repository:
-
-```sh
-PYTHONPATH=. python my_pipeline.py
-```
-
-Ducho's original entry point is still available, but it only triggers the extraction phase:
-
-```sh
-python run.py --config=<path_to_config_file>
 ```
 
 ### Hyperparameter search
@@ -452,8 +441,6 @@ Neither folder comes with a license file. Please refer to the original projects 
 - The imputation is available for the visual and textual modalities, and the crossmodal mode for the `visual_textual` pair only.
 - The deep learning-based methods assume 2048-dimensional visual embeddings and 768-dimensional textual embeddings, i.e., the ones produced by the extractors used in the paper (ResNet50 and `all-mpnet-base-v2`). The other methods infer the dimensionality from the embeddings.
 - Missingness can be simulated under the MCAR setting only.
-- `IMPUTATION_SUMMARY.txt` is rewritten for each mode and modality of the configuration file. To keep all the reports, use one configuration file for each of them.
-- `run.py` only triggers the extraction phase (see [Run a custom pipeline](#run-a-custom-pipeline)).
 
 We plan to support further modalities (e.g., audio and video), crossmodal configurations beyond the visual-textual pair, and missingness scenarios beyond MCAR (e.g., popularity-dependent missingness).
 

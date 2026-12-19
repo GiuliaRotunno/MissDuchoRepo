@@ -13,15 +13,15 @@ from ducho.internal.father_classes.ImputatorFather import ImputatorFather
 # VARGRAPHAUTOENC: uses a variational graph-based encoder operating on the item-item co-purchase graph.
 
 class VariationalGraphEncoderVisual2Textual(nn.Module):
-    def __init__(self):
+    def __init__(self, visual_dim=2048, textual_dim=768):
         super(VariationalGraphEncoderVisual2Textual, self).__init__()       
-        self.conv1 = GCNConv(2048, 1024) 
+        self.conv1 = GCNConv(visual_dim, 1024) 
         self.conv_mu = GCNConv(1024, 512) 
         self.conv_logvar = GCNConv(1024, 512)
         self.decoder = nn.Sequential(
             nn.Linear(512, 512),
             nn.LeakyReLU(),
-            nn.Linear(512, 768),
+            nn.Linear(512, textual_dim),
             nn.Sigmoid()
         )
 
@@ -46,13 +46,13 @@ class VariationalGraphEncoderVisual2Textual(nn.Module):
         return out, mu, logvar
     
 class VariationalGraphEncoderTextual2Visual(nn.Module):
-    def __init__(self):
+    def __init__(self, visual_dim=2048, textual_dim=768):
         super(VariationalGraphEncoderTextual2Visual, self).__init__()
-        self.conv1 = GCNConv(768, 1024)
+        self.conv1 = GCNConv(textual_dim, 1024)
         self.conv_mu = GCNConv(1024, 1024)
         self.conv_logvar = GCNConv(1024, 1024)
         self.decoder = nn.Sequential(
-            nn.Linear(1024, 2048),
+            nn.Linear(1024, visual_dim),
             nn.Sigmoid()
         )
 
@@ -104,7 +104,7 @@ class VargraphautoencImputator(ImputatorFather):
     # Train the variational graphautoencoder to reconstruct textual from visual
     def _train_variational_graph_autoencoder_textual(self, visual_normalized, textual_normalized, adj):
 
-        model = VariationalGraphEncoderVisual2Textual()
+        model = VariationalGraphEncoderVisual2Textual(visual_dim=visual_normalized.shape[1], textual_dim=textual_normalized.shape[1])
         model.to(self.device)
         optimizer = optim.Adam(model.parameters(), lr=self.learning_rate)           # Parameters: lr=1e-4
         items = torch.arange(visual_normalized.shape[0])
@@ -134,7 +134,7 @@ class VargraphautoencImputator(ImputatorFather):
     # Train the variational graphautoencoder to reconstruct visual from textual
     def _train_variational_graph_autoencoder_visual(self, textual_normalized, visual_normalized, adj):
         
-        model = VariationalGraphEncoderTextual2Visual()
+        model = VariationalGraphEncoderTextual2Visual(visual_dim=visual_normalized.shape[1], textual_dim=textual_normalized.shape[1])
         model.to(self.device)
         optimizer = optim.Adam(model.parameters(), lr=self.learning_rate)
         items = torch.arange(visual_normalized.shape[0])

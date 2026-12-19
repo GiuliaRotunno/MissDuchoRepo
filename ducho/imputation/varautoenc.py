@@ -10,11 +10,11 @@ from ducho.internal.father_classes.ImputatorFather import ImputatorFather
 # VARAUTOENC: trains a variational autoencoder to reconstruct missing features from one modality m1 through the available features from another modality m2.
 
 class VAEVisual2Textual(nn.Module):
-    def __init__(self):
+    def __init__(self, visual_dim=2048, textual_dim=768):
         super(VAEVisual2Textual, self).__init__()
         
         self.encoder = nn.Sequential(
-            nn.Linear(2048, 1024),
+            nn.Linear(visual_dim, 1024),
             nn.ReLU(),
             nn.Linear(1024, 512),
             nn.ReLU()
@@ -26,7 +26,7 @@ class VAEVisual2Textual(nn.Module):
         self.decoder = nn.Sequential(
             nn.Linear(256, 512),
             nn.ReLU(),
-            nn.Linear(512, 768),
+            nn.Linear(512, textual_dim),
             nn.Sigmoid()
         )
 
@@ -44,11 +44,11 @@ class VAEVisual2Textual(nn.Module):
         return recon, mu, logvar
 
 class VAETextual2Visual(nn.Module):
-    def __init__(self):
+    def __init__(self, visual_dim=2048, textual_dim=768):
         super(VAETextual2Visual, self).__init__()
 
         self.encoder = nn.Sequential(
-            nn.Linear(768, 1024),
+            nn.Linear(textual_dim, 1024),
             nn.ReLU(),
             nn.Linear(1024, 512),
             nn.ReLU()
@@ -60,7 +60,7 @@ class VAETextual2Visual(nn.Module):
         self.decoder = nn.Sequential(
             nn.Linear(256, 512),
             nn.ReLU(),
-            nn.Linear(512, 2048),
+            nn.Linear(512, visual_dim),
             nn.Sigmoid()
         )
     
@@ -103,7 +103,7 @@ class VarautoencImputator(ImputatorFather):
     # Train the variational autoencoder to reconstruct textual from visual
     def _train_varautoencoder_textual(self, visual_normalized, textual_normalized):
       
-            model = VAEVisual2Textual()
+            model = VAEVisual2Textual(visual_dim=visual_normalized.shape[1], textual_dim=textual_normalized.shape[1])
             model.to(self.device)
             criterion = nn.BCELoss(reduction='mean')
             optimizer = optim.Adagrad(model.parameters(), lr=self.learning_rate)        # Parameters: lr=0.01
@@ -132,7 +132,7 @@ class VarautoencImputator(ImputatorFather):
     # Train the variational autoencoder to reconstruct visual from textual
     def _train_varautoencoder_visual(self, textual_normalized, visual_normalized):
 
-            model = VAETextual2Visual()
+            model = VAETextual2Visual(visual_dim=visual_normalized.shape[1], textual_dim=textual_normalized.shape[1])
             model.to(self.device)
             criterion = nn.BCELoss(reduction='mean')
             optimizer = optim.Adagrad(model.parameters(), lr=self.learning_rate)

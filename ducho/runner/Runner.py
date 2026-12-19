@@ -170,6 +170,21 @@ def _execute_extraction_from_models_list(models, extractor_class, gpu, dataset):
         del extractor
         torch.cuda.empty_cache()
 
+def _infer_embedding_dim(input_path):
+    """
+    Infer the dimension of the embeddings saved in a folder.
+
+    Args:
+        input_path (str): Path to the saved embeddings.
+
+    Returns:
+        int: The dimension of the embeddings.
+    """
+    for file in sorted(os.listdir(input_path)):
+        if file.endswith('.npy'):
+            return int(np.load(os.path.join(input_path, file)).shape[-1])
+    raise ValueError(f"Could not infer embedding dimension. No .npy files found in {input_path}.")
+
 def _apply_imputation_methods(methods, dataset_path, input_paths, output_paths, modality):
     """
     Apply imputation methods to reconstruct missing data.
@@ -371,8 +386,8 @@ def _apply_imputation_methods(methods, dataset_path, input_paths, output_paths, 
                     missing_percentage_visual = method.get('missing_percentage_visual', None)
                     missing_percentage_textual = method.get('missing_percentage_textual', None)
                     items_file = method.get('items_file', None)
-                    visual_dim = 2048
-                    textual_dim = 768
+                    visual_dim = _infer_embedding_dim(input_paths[0])
+                    textual_dim = _infer_embedding_dim(input_paths[1])
                     gpu_ids = []
                     seed = method.get('seed', 42)
                     num_epochs_cyclegan = method.get('num_epochs_cyclegan', 5)
@@ -403,8 +418,8 @@ def _apply_imputation_methods(methods, dataset_path, input_paths, output_paths, 
                     missing_percentage_visual = method.get('missing_percentage_visual', None)
                     missing_percentage_textual = method.get('missing_percentage_textual', None)
                     items_file = method.get('items_file', None)
-                    visual_dim=2048
-                    textual_dim=768
+                    visual_dim = _infer_embedding_dim(input_paths[0])
+                    textual_dim = _infer_embedding_dim(input_paths[1])
                     gpu_ids=[]
                     seed = method.get('seed', 42)
                     num_epochs = method.get('num_epochs', 60)
@@ -426,8 +441,8 @@ def _apply_imputation_methods(methods, dataset_path, input_paths, output_paths, 
                     missing_percentage_visual = method.get('missing_percentage_visual', None)
                     missing_percentage_textual = method.get('missing_percentage_textual', None)
                     items_file = method.get('items_file', None)
-                    visual_dim=2048
-                    textual_dim=768
+                    visual_dim = _infer_embedding_dim(input_paths[0])
+                    textual_dim = _infer_embedding_dim(input_paths[1])
                     embd_size_v=128  #
                     embd_size_t=128  #
                     gpu_ids=[]
@@ -453,8 +468,8 @@ def _apply_imputation_methods(methods, dataset_path, input_paths, output_paths, 
                     missing_percentage_visual = method.get('missing_percentage_visual', None)
                     missing_percentage_textual = method.get('missing_percentage_textual', None)
                     items_file = method.get('items_file', None)
-                    visual_dim=2048
-                    textual_dim=768
+                    visual_dim = _infer_embedding_dim(input_paths[0])
+                    textual_dim = _infer_embedding_dim(input_paths[1])
                     embd_size_v=64 #128
                     embd_size_t=64 #128
                     gpu_ids=[]

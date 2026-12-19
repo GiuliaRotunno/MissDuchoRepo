@@ -11,10 +11,10 @@ from ducho.internal.father_classes.ImputatorFather import ImputatorFather
 # The model is trained on the portion of items having both modalities and then used in inference on the actual missing features
 
 class AutoEncoderVisual2Textual(nn.Module):
-    def __init__(self):
+    def __init__(self, visual_dim=2048, textual_dim=768):
         super(AutoEncoderVisual2Textual, self).__init__()
         self.encoder = nn.Sequential(
-            nn.Linear(2048, 1024), 
+            nn.Linear(visual_dim, 1024), 
             nn.LeakyReLU(),
             nn.Linear(1024, 512),
             nn.LeakyReLU()
@@ -22,7 +22,7 @@ class AutoEncoderVisual2Textual(nn.Module):
         self.decoder = nn.Sequential(
             nn.Linear(512, 512),
             nn.LeakyReLU(),
-            nn.Linear(512, 768), 
+            nn.Linear(512, textual_dim), 
             nn.Sigmoid()
         )
 
@@ -32,14 +32,14 @@ class AutoEncoderVisual2Textual(nn.Module):
         return decoded 
 
 class AutoEncoderTextual2Visual(nn.Module):
-    def __init__(self):
+    def __init__(self, visual_dim=2048, textual_dim=768):
         super(AutoEncoderTextual2Visual, self).__init__()
         self.encoder = nn.Sequential(
-            nn.Linear(768, 1024),   
+            nn.Linear(textual_dim, 1024),   
             nn.LeakyReLU(),
         )
         self.decoder = nn.Sequential(
-            nn.Linear(1024, 2048), 
+            nn.Linear(1024, visual_dim), 
             nn.Sigmoid()
         )
 
@@ -72,7 +72,7 @@ class AutoencImputator(ImputatorFather):
     # Train the autoencoder to reconstruct textual from visual
     def _train_autoencoder_textual(self, visual_normalized, textual_normalized): 
         
-        model = AutoEncoderVisual2Textual()
+        model = AutoEncoderVisual2Textual(visual_dim=visual_normalized.shape[1], textual_dim=textual_normalized.shape[1])
         model.to(self.device)
         criterion = nn.BCELoss()
         optimizer = optim.Adagrad(model.parameters(), lr=self.learning_rate)        # default: lr=0.01
@@ -99,7 +99,7 @@ class AutoencImputator(ImputatorFather):
     # Train the autoencoder to reconstruct visual from textual
     def _train_autoencoder_visual(self, textual_normalized, visual_normalized):
         
-        model = AutoEncoderTextual2Visual()
+        model = AutoEncoderTextual2Visual(visual_dim=visual_normalized.shape[1], textual_dim=textual_normalized.shape[1])
         model.to(self.device)
         criterion = nn.BCELoss()
         optimizer = optim.Adagrad(model.parameters(), lr=self.learning_rate)

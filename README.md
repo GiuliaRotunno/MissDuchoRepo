@@ -67,6 +67,7 @@ A few notes on how the methods behave:
 
 - Graph-based methods rely on the **item-item co-occurrence graph**, where two items are connected if they have been interacted with by the same users. The graph is built from the user-item interactions (`train_path`) and sparsified by keeping the `top_k` neighbors of each item. If no neighbor of an item has an available embedding, the average embedding of the modality is used as a fallback.
 - Deep learning-based methods are trained on the items for which both modalities are available, and then used in inference to reconstruct the missing modality from the available one. If an item misses both modalities, the average embedding of the modality is used as a fallback.
+- All the methods read the dimensionality of the embeddings from the data, so they can be applied to the features of any extractor supported by Ducho.
 
 The code in `ducho/imputation` re-implements or adapts the following works to pre-extracted feature vectors and to the interface of the Imputator module:
 
@@ -443,7 +444,6 @@ Neither folder comes with a license file. Please refer to the original projects 
 ## Current limitations
 
 - The imputation is available for the visual and textual modalities, and the crossmodal mode for the `visual_textual` pair only.
-- The deep learning-based methods assume 2048-dimensional visual embeddings and 768-dimensional textual embeddings, i.e., the ones produced by the extractors used in the paper (ResNet50 and `all-mpnet-base-v2`). The other methods infer the dimensionality from the embeddings.
 - Missingness can be simulated under the MCAR setting only.
 
 We plan to support further modalities (e.g., audio and video), crossmodal configurations beyond the visual-textual pair, and missingness scenarios beyond MCAR (e.g., popularity-dependent missingness).

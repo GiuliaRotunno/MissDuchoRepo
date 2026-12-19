@@ -11,14 +11,14 @@ from ducho.internal.father_classes.ImputatorFather import ImputatorFather
 # GRAPHAUTOENC: uses a graph-based encoder operating on the item-item co-purchase graph
 
 class GraphEncoderVisual2Textual(nn.Module):
-    def __init__(self):
+    def __init__(self, visual_dim=2048, textual_dim=768):
         super(GraphEncoderVisual2Textual, self).__init__()
-        self.conv1 = GCNConv(2048, 1024)
+        self.conv1 = GCNConv(visual_dim, 1024)
         self.conv2 = GCNConv(1024, 512)
         self.decoder = nn.Sequential(
             nn.Linear(512, 512),
             nn.LeakyReLU(),
-            nn.Linear(512, 768),
+            nn.Linear(512, textual_dim),
             nn.Sigmoid()
         )
 
@@ -34,11 +34,11 @@ class GraphEncoderVisual2Textual(nn.Module):
         return decoded
     
 class GraphEncoderTextual2Visual(nn.Module):
-    def __init__(self):
+    def __init__(self, visual_dim=2048, textual_dim=768):
         super(GraphEncoderTextual2Visual, self).__init__()
-        self.conv1 = GCNConv(768, 1024)
+        self.conv1 = GCNConv(textual_dim, 1024)
         self.decoder = nn.Sequential(
-            nn.Linear(1024, 2048),
+            nn.Linear(1024, visual_dim),
             nn.Sigmoid()
         )
 
@@ -77,7 +77,7 @@ class GraphautoencImputator(ImputatorFather):
     # Train the graph autoencoder to reconstruct textual from visual
     def _train_graph_autoencoder_textual(self, visual_normalized, textual_normalized, adj):   
         
-        model = GraphEncoderVisual2Textual()
+        model = GraphEncoderVisual2Textual(visual_dim=visual_normalized.shape[1], textual_dim=textual_normalized.shape[1])
         model.to(self.device)
         criterion = nn.BCELoss()
         optimizer = optim.Adam(model.parameters(), lr=self.learning_rate)           # default: lr=1e-4
@@ -106,7 +106,7 @@ class GraphautoencImputator(ImputatorFather):
     # Train the graph autoencoder to reconstruct visual from textual
     def _train_graph_autoencoder_visual(self, textual_normalized, visual_normalized, adj):  
     
-        model = GraphEncoderTextual2Visual()
+        model = GraphEncoderTextual2Visual(visual_dim=visual_normalized.shape[1], textual_dim=textual_normalized.shape[1])
         model.to(self.device)
         criterion = nn.BCELoss()
         optimizer = optim.Adam(model.parameters(), lr=self.learning_rate)

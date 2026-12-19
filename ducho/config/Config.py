@@ -1,4 +1,5 @@
 import os
+import re
 from loguru import logger
 import json
 from ducho.internal.utils.YamlFileManager import YamlFileManager
@@ -518,6 +519,11 @@ class Config:
             list: A list of imputation methods dictionaries. 
         """
         methods = self._data_dict['imputation'][mode][modality]['methods']
+        # some numbers in scientific notation (e.g., 1e-4) are read from the YAML file as strings
+        for method in methods:
+            for key, value in method.items():
+                if isinstance(value, str) and re.fullmatch(r'[-+]?[0-9]+(\.[0-9]*)?[eE][-+]?[0-9]+', value):
+                    method[key] = float(value)
         return methods
 
     def validate_methods(self, methods, modality):

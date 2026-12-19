@@ -146,18 +146,21 @@ imputation:
     visual|textual:
       input_path: <folder_with_the_embeddings>
       output_path: <folder_for_the_imputed_embeddings>
+      complete_output_path: <folder_for_the_completed_embeddings>    # optional
       methods: [ { method_name: <method_name>, <parameters> }, ... ]
   crossmodal:
     visual_textual:
       input_path: { visual: <folder>, textual: <folder> }
       output_path: { visual: <folder>, textual: <folder> }
+      complete_output_path: { visual: <folder>, textual: <folder> }  # optional
       methods: [ { method_name: <method_name>, <parameters> }, ... ]
 ```
 
 Keep in mind that:
 
 - all paths are relative to `dataset_path`;
-- `input_path` must point to the folder that directly contains the `.npy` files, i.e., the one created by Ducho for a given backend, model, and layer (e.g., `extracted/visual_embeddings/torch/ResNet50/avgpool`);
+- `input_path` is the folder with the embeddings to impute. It can simply be the `output_path` of the extraction (e.g., `extracted/visual_embeddings`): the embeddings are then read from the sub-folder that Ducho creates for the backend, model, and layer. If several models or layers have been extracted, point it to the specific one (e.g., `extracted/visual_embeddings/torch/ResNet50/avgpool`);
+- `complete_output_path` is optional: when it is set, MissDucho also saves the completed embeddings, i.e., the available ones together with the imputed ones (see [Outputs](#outputs));
 - the GPUs can be set with either `gpu_list` or `gpu list` (the spelling used by Ducho);
 - the extraction settings are documented in this [guide](config/README.md) and in the [documentation of Ducho](https://ducho.readthedocs.io/en/latest/).
 
@@ -165,7 +168,7 @@ The same file supports both scenarios, depending on how the missing items are sp
 
 ### Real-world scenario
 
-The dataset is actually incomplete, and the missing embeddings must be imputed before training the recommender. Each method receives a file with the IDs of the items whose modality is missing (such as the `missing_visual.tsv` and `missing_textual.tsv` files written by `demos/demo_paper/prepare_dataset.py`): `missing_file` in the unimodal mode, `missing_visual_file` and `missing_textual_file` in the crossmodal one. In the example below, after the extraction phase, the missing visual embeddings are imputed with `zeros` and the missing textual embeddings with `neighmean`:
+The dataset is actually incomplete, and the missing embeddings must be imputed before training the recommender. Each method receives a file with the IDs of the items whose modality is missing (such as the `missing_visual.tsv` and `missing_textual.tsv` files written by `demos/demo_paper/prepare_dataset.py`): `missing_file` in the unimodal mode, `missing_visual_file` and `missing_textual_file` in the crossmodal one. In the example below, after the extraction phase, the missing visual embeddings are imputed with `zeros` and the missing textual embeddings with `neighmean`, and the completed embeddings of both modalities are saved to be fed to the recommender:
 
 ```yaml
 dataset_path: ./local/data/my_dataset
@@ -194,14 +197,16 @@ textual:
 imputation:
   unimodal:
     visual:
-      input_path: extracted/visual_embeddings/torch/ResNet50/avgpool
+      input_path: extracted/visual_embeddings
       output_path: imputed/visual_embeddings
+      complete_output_path: completed/visual_embeddings
       methods: [
         { method_name: zeros, missing_file: missing_visual.tsv }
       ]
     textual:
-      input_path: extracted/textual_embeddings/sentence_transformers/sentence-transformers/all-mpnet-base-v2/1
+      input_path: extracted/textual_embeddings
       output_path: imputed/textual_embeddings
+      complete_output_path: completed/textual_embeddings
       methods: [
         { method_name: neighmean, missing_file: missing_textual.tsv, train_path: reviews.tsv, top_k: 50 }
       ]
@@ -218,7 +223,7 @@ gpu_list: 0
 imputation:
   unimodal:
     textual:
-      input_path: extracted/textual_embeddings/sentence_transformers/sentence-transformers/all-mpnet-base-v2/1
+      input_path: extracted/textual_embeddings
       output_path: imputed/textual_embeddings
       methods: [
         { method_name: heat, missing_percentage: [0.1, 0.5, 0.9], items_file: items.tsv, seed: 42,
@@ -226,10 +231,7 @@ imputation:
       ]
   crossmodal:
     visual_textual:
-      input_path: {
-        visual: extracted/visual_embeddings/torch/ResNet50/avgpool,
-        textual: extracted/textual_embeddings/sentence_transformers/sentence-transformers/all-mpnet-base-v2/1
-      }
+      input_path: { visual: extracted/visual_embeddings, textual: extracted/textual_embeddings }
       output_path: { visual: imputed/visual_embeddings, textual: imputed/textual_embeddings }
       methods: [
         { method_name: autoenc, missing_percentage_visual: [0.1], missing_percentage_textual: [0.1],
@@ -278,10 +280,12 @@ For each method, MissDucho saves the embeddings of the imputed items, one `<item
 <dataset_path>
 ├── <output_path>/<method_name>/<item_id>.npy                 # real-world scenario
 ├── <output_path>/<method_name>/<percentage>/<item_id>.npy    # controlled scenario
+├── <complete_output_path>/<method_name>/...                  # completed embeddings (optional)
 └── IMPUTATION_SUMMARY.txt
 ```
 
-- The output folders contain the imputed embeddings only. Together with the extracted embeddings of the other items, they form the complete set of item features to feed to the recommender.
+- The folders in `output_path` contain the imputed embeddings only.
+- When `complete_output_path` is set, MissDucho also saves, for each method (and for each missingness percentage in the controlled scenario), the completed embeddings: the available embeddings together with the imputed ones, all with the same shape and type, ready to be fed to the recommender. In the controlled scenario, the masked items come with their imputed embeddings.
 - `IMPUTATION_SUMMARY.txt` has one section for each mode and modality of the configuration file and lists, for each method, the items that have been imputed. In the controlled scenario, it also reports the reconstruction errors, measured as the mean squared error (MSE) and the cosine similarity between imputed and original embeddings, with a summary table that compares all the methods at each missingness level.
 - The log of each run is saved in `./local/logs/`.
 
@@ -371,7 +375,7 @@ For the deep learning-based methods, we mostly adopt the default settings of the
 
 ### 3. Recommendation
 
-The recommendation experiments start from a "missing" version of each dataset, derived from the complete one. The missing modalities are imputed with MissDucho in the real-world scenario (as in `demos/demo_elliot`), and the complete set of embeddings is then fed to the recommender. Since the simulated missing items differ from the ones used for the reconstruction experiments, the two sets of results are not directly comparable.
+The recommendation experiments start from a "missing" version of each dataset, derived from the complete one. The missing modalities are imputed with MissDucho in the real-world scenario (as in `demos/demo_elliot`), and the completed embeddings (see `complete_output_path`) are then fed to the recommender, after mapping users and items to the numeric IDs required by the recommendation framework. Since the simulated missing items differ from the ones used for the reconstruction experiments, the two sets of results are not directly comparable.
 
 - **Elliot (VBPR and MGCN).** [`Graph-Missing-Modalities`](Graph-Missing-Modalities) contains the Elliot-based pipeline, with the implementation of the recommenders (`external/models`), the configuration files (`config_files`), and the scripts to split the data and map it to numeric IDs. Its [README](Graph-Missing-Modalities/README.md) describes the original workflow.
 - **MMRec (LGMRec and PGL).** [`MMRec/MMRec`](MMRec/MMRec) expects, under `MMRec/MMRec/data/<dataset>/`, the training, validation, and test splits (`train_final_indexed.tsv`, `val_final_indexed.tsv`, `test_final_indexed.tsv`) and the complete embeddings mapped to numeric item IDs (`visual_embeddings_complete_indexed/mp<percentage>/<method_name>/` and `textual_embeddings_complete_indexed/mp<percentage>/<method_name>/`). The dataset name is set inside `create_dataset.py`, which builds the interaction file required by MMRec:

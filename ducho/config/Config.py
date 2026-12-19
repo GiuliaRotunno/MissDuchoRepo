@@ -424,8 +424,66 @@ class Config:
         relative_output_path = self._data_dict['imputation'][mode][modality]['output_path']
 
         return {
-            'input_path': os.path.join(self._data_dict['dataset_path'], relative_input_path),
+            'input_path': self._resolve_embeddings_folder(os.path.join(self._data_dict['dataset_path'], relative_input_path)),
             'output_path': os.path.join(self._data_dict['dataset_path'], relative_output_path)}
+
+    def _resolve_embeddings_folder(self, path):
+        """
+        Find the folder that holds the embeddings to impute.
+
+        The extraction saves the embeddings in <output_path>/<backend>/<model>/<layer>. If the given folder does not
+        contain any .npy file, its sub-folders are followed as long as there is only one, so that the output path of
+        the extraction can be directly used as input path of the imputation.
+
+        Args:
+            path (str): The folder given as input path of the imputation.
+
+        Returns:
+            str: The folder that contains the .npy files (the given one, if there is nothing to follow).
+        """
+        current = path
+        while os.path.isdir(current):
+            entries = os.listdir(current)
+            if any(entry.endswith('.npy') for entry in entries):
+                if current != path:
+                    logger.info(f'The embeddings of {path} are read from {current}')
+                return current
+            # folders ending with _indexed are working copies created by the graph-based methods
+            subfolders = [entry for entry in entries
+                          if os.path.isdir(os.path.join(current, entry)) and not entry.endswith('_indexed')]
+            if len(subfolders) > 1:
+                raise ValueError(f"The input path {path} holds the embeddings of more than one extraction "
+                                 f"({', '.join(sorted(subfolders))} in {current}). Please set the input path of the "
+                                 f"imputation to the folder that contains the .npy files.")
+            if len(subfolders) == 0:
+                break
+            current = os.path.join(current, subfolders[0])
+        return path
+
+    def complete_paths_for_imputation(self, mode, modality):
+        """
+        Get the folder where to save the completed embeddings (i.e., available and imputed ones), if requested.
+
+        Args:
+            mode (str): Either 'unimodal' or 'crossmodal'.
+            modality (str): Either 'visual', 'textual', or 'visual_textual'.
+
+        Returns:
+            None if 'complete_output_path' is not set. Otherwise, the path (unimodal) or a dictionary with the same keys
+            as the input and output paths (crossmodal).
+        """
+        relative_complete_path = self._data_dict['imputation'][mode][modality].get('complete_output_path')
+        if relative_complete_path is None:
+            return None
+        relative_input_path = self._data_dict['imputation'][mode][modality]['input_path']
+        if isinstance(relative_input_path, dict):
+            if not isinstance(relative_complete_path, dict) or set(relative_complete_path) != set(relative_input_path):
+                raise ValueError(f"In the {mode} mode, 'complete_output_path' needs one folder for each modality, "
+                                 f"as 'input_path' and 'output_path' ({', '.join(relative_input_path)}).")
+            return {k: os.path.join(self._data_dict['dataset_path'], v) for k, v in relative_complete_path.items()}
+        if not isinstance(relative_complete_path, str):
+            raise ValueError(f"In the {mode} mode, 'complete_output_path' must be a single folder.")
+        return os.path.join(self._data_dict['dataset_path'], relative_complete_path)
 
     def paths_for_multiple_imputation(self, mode, modality):
         """
@@ -443,7 +501,7 @@ class Config:
         relative_output_path = self._data_dict['imputation'][mode][modality]['output_path']
 
         return { 
-            'input_path': {k: os.path.join(self._data_dict['dataset_path'], relative_input_path[k])  
+            'input_path': {k: self._resolve_embeddings_folder(os.path.join(self._data_dict['dataset_path'], relative_input_path[k]))
                            for k, _ in relative_input_path.items()},
             'output_path': {k: os.path.join(self._data_dict['dataset_path'], relative_output_path[k])
                             for k, _ in relative_input_path.items()}}

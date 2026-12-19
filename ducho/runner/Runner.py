@@ -1,5 +1,7 @@
 import os 
 import time
+import shutil
+import numpy as np
 # Hiding TensorFlow warnings
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'  # or any {'0', '1', '2'}
 # Hiding Transformers' tokenizer warnings
@@ -663,12 +665,104 @@ class MultimodalFeatureImputator:
         # Apply imputation methods
         if mode == 'unimodal':                                                                                           
            methods_errors = _apply_imputation_methods(methods=methods, dataset_path=self._config._data_dict['dataset_path'], input_paths=input_paths, output_paths=output_paths, modality=modality)    #path to extracted embeddings and path to imputed embeddings
+           # Save the completed embeddings, if requested
+           self.save_complete_embeddings(mode, modality, methods, working_paths)
            # Print the imputation summary 
            self.print_imputation_summary(mode, modality, methods, methods_errors)
         else:
            methods_errors = _apply_imputation_methods(methods=methods, dataset_path=self._config._data_dict['dataset_path'], input_paths=input_paths, output_paths=output_paths, modality=modality)    #path to extracted embeddings and path to imputed embeddings
+           # Save the completed embeddings, if requested
+           self.save_complete_embeddings(mode, modality, methods, working_paths)
            # Print the imputation summary 
            self.print_imputation_summary(mode, modality, methods, methods_errors)
+
+    def save_complete_embeddings(self, mode, modality, methods, working_paths):
+        """
+        Save the completed embeddings, i.e., the available embeddings together with the imputed ones.
+
+        It only runs when 'complete_output_path' is set in the configuration file. For each method, the completed
+        embeddings are saved in <complete_output_path>/<method_name>, with one sub-folder for each missingness
+        percentage when missingness is simulated. The folders in the output path keep the imputed embeddings only.
+        """
+        complete_paths = self._config.complete_paths_for_imputation(mode, modality)
+        if complete_paths is None:
+            return
+        dataset_path = self._config._data_dict['dataset_path']
+
+        # (name of the modality, embeddings to impute, imputed embeddings, completed embeddings)
+        if mode == 'crossmodal':
+            sides = [(k, working_paths['input_path'][k], working_paths['output_path'][k], complete_paths[k])
+                     for k in working_paths['input_path'].keys()]
+        else:
+            sides = [(modality, working_paths['input_path'], working_paths['output_path'], complete_paths)]
+
+        for m in methods:
+            name = m['method_name']
+            for side, input_path, output_path, complete_path in sides:
+                # The lists of imputed items are the same files read by the imputation summary
+                if mode == 'crossmodal':
+                    percentages = m.get(f'missing_percentage_{side}')
+                    missing_file = m.get(f'missing_{side}_file')
+                    artificial_missing_file = f'artificial_missing_{side}_file_' + '{}' + f'_{name}.tsv'
+                else:
+                    percentages = m.get('missing_percentage')
+                    missing_file = m.get('missing_file')
+                    artificial_missing_file = 'artificial_missing_file_{}' + f'_{name}.tsv'
+
+                if percentages is not None:
+                    for percentage in percentages:
+                        self._complete_folder(input_path=input_path,
+                                              missing_file=os.path.join(dataset_path, artificial_missing_file.format(percentage)),
+                                              imputed_folder=os.path.join(output_path, name, f'{percentage}'),
+                                              complete_folder=os.path.join(complete_path, name, f'{percentage}'))
+                elif missing_file is not None:
+                    self._complete_folder(input_path=input_path,
+                                          missing_file=os.path.join(dataset_path, missing_file),
+                                          imputed_folder=os.path.join(output_path, name),
+                                          complete_folder=os.path.join(complete_path, name))
+
+    def _complete_folder(self, input_path, missing_file, imputed_folder, complete_folder):
+        """
+        Fill a folder with the available embeddings plus the imputed ones.
+
+        The imputed embeddings are saved with the same shape and type as the available ones, so that the folder
+        can be directly fed to a recommender system.
+        """
+        if not os.path.exists(missing_file):
+            logger.warning(f'Completed embeddings not saved in {complete_folder}: {missing_file} not found.')
+            return
+        with open(missing_file, 'r', encoding='utf-8') as f:
+            imputed_files = [f'{line.strip()}.npy' for line in f if line.strip()]
+        os.makedirs(complete_folder, exist_ok=True)
+
+        # Available embeddings (when missingness is simulated, the masked ones are replaced by the imputed ones)
+        to_impute = set(imputed_files)
+        reference = None
+        for file in sorted(os.listdir(input_path)):
+            if file.endswith('.npy') and file not in to_impute:
+                if reference is None:
+                    reference = np.load(os.path.join(input_path, file))
+                shutil.copyfile(os.path.join(input_path, file), os.path.join(complete_folder, file))
+
+        # Imputed embeddings
+        not_imputed = 0
+        for file in imputed_files:
+            if not os.path.exists(os.path.join(imputed_folder, file)):
+                # no embedding could be imputed for this item: drop what a previous run may have left
+                not_imputed += 1
+                if os.path.exists(os.path.join(complete_folder, file)):
+                    os.remove(os.path.join(complete_folder, file))
+                continue
+            embedding = np.load(os.path.join(imputed_folder, file))
+            if reference is not None:
+                if embedding.size == reference.size:
+                    embedding = embedding.reshape(reference.shape)
+                embedding = embedding.astype(reference.dtype, copy=False)
+            np.save(os.path.join(complete_folder, file), embedding)
+
+        if not_imputed > 0:
+            logger.warning(f'{not_imputed} items have no imputed embedding in {imputed_folder}: they are not in {complete_folder}.')
+        logger.info(f'Completed embeddings saved in {complete_folder}')
      
     def print_imputation_summary(self, mode, modality, methods, methods_errors):
         """
